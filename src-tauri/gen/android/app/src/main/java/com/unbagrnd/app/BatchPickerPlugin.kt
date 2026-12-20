@@ -48,7 +48,7 @@ class BatchPickerPlugin(private val activity: Activity) : Plugin(activity) {
       addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
       addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
     }
-    startActivityForResult(intent, invoke, "onFolderPicked")
+    startActivityForResult(invoke, intent, "onFolderPicked")
   }
 
   @ActivityCallback
