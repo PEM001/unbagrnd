@@ -1971,7 +1971,7 @@ batchPickFilesBtn.addEventListener("click", async () => {
 batchPickFolderBtn.addEventListener("click", async () => {
   try {
     if (IS_ANDROID) {
-      const picked = await invoke("plugin:batch_picker|pickFolder");
+      const picked = await invoke("plugin:batch-picker|pickFolder");
       const files = picked?.files ?? [];
       if (files.length === 0) {
         setStatus("No supported images were found in that folder.");
@@ -2288,7 +2288,7 @@ async function runBatch(indices) {
   let foregroundStarted = false;
   try {
     if (IS_ANDROID) {
-      await invoke("plugin:batch_picker|startBatchService");
+      await invoke("plugin:batch-picker|startBatchService");
       foregroundStarted = true;
     }
     setStatus("Removing backgrounds…");
@@ -2309,7 +2309,7 @@ async function runBatch(indices) {
     unlisten();
     unlistenRest();
     if (foregroundStarted) {
-      try { await invoke("plugin:batch_picker|stopBatchService"); } catch (err) {
+      try { await invoke("plugin:batch-picker|stopBatchService"); } catch (err) {
         console.warn("Could not stop Android batch service:", err);
       }
     }
