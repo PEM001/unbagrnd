@@ -61,8 +61,12 @@ android {
         }
         getByName("release") {
             isMinifyEnabled = true
-            if (hasReleaseSigning) {
-                signingConfig = signingConfigs.getByName("release")
+            // Use the private release keystore when configured; otherwise sign
+            // the installable sideload build with the local debug key in CI.
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
             proguardFiles(
                 *fileTree(".") { include("**/*.pro") }
