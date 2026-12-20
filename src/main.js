@@ -2108,6 +2108,8 @@ function readBatchOptions() {
         }
       : null,
     nameTemplate: batchNameTemplateInput.value.trim() || null,
+    batchSize: Math.max(1, Math.min(100, Number($("batch-cycle-size").value) || 2)),
+    restSeconds: Math.max(0, Math.min(3600, Number($("batch-rest-seconds").value) || 0)),
   };
 }
 
@@ -2346,6 +2348,12 @@ function toastBatchOutcome() {
     onAction: () => revealSavedFile(lastBatchOutputDir),
   });
 }
+
+// A rest-cycle event is emitted by Rust between groups of images.
+const unlistenBatchRest = listen("batch-rest", (event) => {
+  const { completed, total, secondsRemaining } = event.payload;
+  setStatus(`Resting after ${completed} / ${total} images — ${secondsRemaining}s remaining. You can stop the batch at any time.`);
+});
 
 batchCancelBtn.addEventListener("click", async () => {
   batchCancelBtn.disabled = true;
