@@ -1977,7 +1977,7 @@ batchPickFolderBtn.addEventListener("click", async () => {
         setStatus("No supported images were found in that folder.");
         return;
       }
-      await processBatch(files);
+      await processBatch(files.map((file) => file.uri), files.map((file) => file.name));
       return;
     }
     const picked = await open({ multiple: false, directory: true });
@@ -2294,6 +2294,7 @@ async function runBatch(indices) {
     setStatus("Removing backgrounds…");
     const summary = await invoke("remove_background_batch", {
       inputPaths: indices.map((i) => entries[i].path),
+      inputNames: indices.map((i) => entries[i].name),
       positions: indices,
       total: entries.length,
       reservedOutputs: entries.filter((e) => e.status === "done").map((e) => e.outputPath),
@@ -2319,7 +2320,7 @@ async function runBatch(indices) {
   }
 }
 
-async function processBatch(paths) {
+async function processBatch(paths, displayNames = null) {
   if (busy) return;
   setBusy(true);
   let completed = false;
@@ -2337,8 +2338,8 @@ async function processBatch(paths) {
   try {
     setStatus("Preparing…");
     const expandedPaths = await invoke("expand_batch_paths", { paths });
-    const entries = expandedPaths.map((path) => {
-      const name = path.split(/[/\\]/).pop() ?? path;
+    const entries = expandedPaths.map((path, index) => {
+      const name = displayNames?.[index] ?? path.split(/[/\\]/).pop() ?? path;
       const row = renderBatchRow(name);
       showBeforeThumb(row.thumbEl, path);
       return { path, name, row, status: "pending", outputPath: null, message: null };
