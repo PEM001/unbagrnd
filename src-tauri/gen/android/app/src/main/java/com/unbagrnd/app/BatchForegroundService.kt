@@ -29,10 +29,14 @@ class BatchForegroundService : Service() {
       return START_NOT_STICKY
     }
     val notification = buildNotification()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-    } else {
-      startForeground(NOTIFICATION_ID, notification)
+    when {
+      Build.VERSION.SDK_INT >= 35 -> startForeground(
+        NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+      )
+      Build.VERSION.SDK_INT >= 34 -> startForeground(
+        NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+      )
+      else -> startForeground(NOTIFICATION_ID, notification)
     }
     if (wakeLock?.isHeld != true) {
       val power = getSystemService(POWER_SERVICE) as PowerManager
