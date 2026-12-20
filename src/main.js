@@ -2254,6 +2254,10 @@ function resetEntryForRetry(entry) {
 async function runBatch(indices) {
   const { entries, options, outputDir: runOutputDir } = batch;
 
+  const unlistenRest = await listen("batch-rest", (event) => {
+    const { completed, total, secondsRemaining } = event.payload;
+    setStatus(`Resting after ${completed} / ${total} images — ${secondsRemaining}s remaining. You can stop the batch at any time.`);
+  });
   const unlisten = await listen("batch-progress", (event) => {
     const { index, status, outputPath, afterDataUrl, message } = event.payload;
     const entry = entries[index];
@@ -2285,6 +2289,7 @@ async function runBatch(indices) {
     setStatus(summary.cancelled ? "Batch cancelled." : "Batch complete.");
   } finally {
     unlisten();
+    unlistenRest();
     batchCancelBtn.hidden = true;
     for (const i of indices) {
       if (entries[i].status === "pending") showEntryCancelled(entries[i], notRunText);
