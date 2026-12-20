@@ -10,6 +10,8 @@
     "dialog:default",
     "dialog:allow-open",
     "dialog:allow-save",
-    "batch-picker:default"
+    "allow-pick-folder",
+    "allow-start-batch-service",
+    "allow-stop-batch-service"
   ]
 }
