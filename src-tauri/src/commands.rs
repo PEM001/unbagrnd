@@ -769,6 +769,10 @@ pub struct BatchOptions {
     /// batch. Empty/`None` means `{name}-nobg` (or `{name}-bg` when a
     /// background or shadow is applied).
     pub name_template: Option<String>,
+    /// Number of images processed before taking a rest. Defaults to 2.
+    pub batch_size: Option<usize>,
+    /// Rest duration between cycles, in seconds. Defaults to 10.
+    pub rest_seconds: Option<u64>,
 }
 
 #[derive(Clone, Serialize)]
@@ -841,6 +845,9 @@ pub async fn remove_background_batch(
     };
     let total = total.unwrap_or(input_paths.len());
     let index_width = total.to_string().len();
+    let cycle_size = options.batch_size.unwrap_or(2).clamp(1, 100);
+    let rest_seconds = options.rest_seconds.unwrap_or(10).min(3600);
+    let input_count = input_paths.len();
 
     let cancel = app.state::<BatchCancelState>();
     cancel.0.store(false, Ordering::SeqCst);
@@ -930,6 +937,29 @@ pub async fn remove_background_batch(
                 result: file_result,
             },
         );
+
+        // Rest only between complete cycles, never after the final image.
+        // Poll cancellation while resting so the in-app Stop button remains responsive.
+        if rest_seconds > 0 && processed < input_count && processed % cycle_size == 0 {
+            let mut remaining = rest_seconds;
+            while remaining > 0 {
+                if cancel.0.load(Ordering::SeqCst) {
+                    cancelled = true;
+                    break;
+                }
+                let _ = app.emit("batch-rest", serde_json::json!({
+                    "completed": processed,
+                    "total": total,
+                    "secondsRemaining": remaining
+                }));
+                let wait = remaining.min(1);
+                tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+                remaining -= wait;
+            }
+            if cancelled {
+                break;
+            }
+        }
     }
 
     Ok(BatchSummary { processed, cancelled })
