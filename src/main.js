@@ -1969,9 +1969,21 @@ batchPickFilesBtn.addEventListener("click", async () => {
 });
 
 batchPickFolderBtn.addEventListener("click", async () => {
-  const picked = await open({ multiple: false, directory: true });
-  if (picked) {
-    await processBatch([picked]);
+  try {
+    if (IS_ANDROID) {
+      const picked = await invoke("plugin:batch_picker|pickFolder");
+      const files = picked?.files ?? [];
+      if (files.length === 0) {
+        setStatus("No supported images were found in that folder.");
+        return;
+      }
+      await processBatch(files);
+      return;
+    }
+    const picked = await open({ multiple: false, directory: true });
+    if (picked) await processBatch([picked]);
+  } catch (err) {
+    setStatus(`Failed: could not read the selected folder: ${err}`);
   }
 });
 
