@@ -6,7 +6,7 @@ use tauri::{
 };
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
-    PluginBuilder::new("batch_picker")
+    PluginBuilder::new("batch-picker")
         .setup(|_app, api| {
             api.register_android_plugin("com.unbagrnd.app", "BatchPickerPlugin")
                 .map_err(|e| e.to_string())?;
