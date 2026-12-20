@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "unbagrnd",
+  "productName": "unbagrnd Batch",
   "version": "0.6.0",
-  "identifier": "com.unbagrnd.app",
+  "identifier": "com.unbagrnd.batch",
   "build": {
     "frontendDist": "../src"
   },
