@@ -2285,7 +2285,12 @@ async function runBatch(indices) {
   let notRunText = "Not processed";
   batchCancelBtn.disabled = false;
   batchCancelBtn.hidden = false;
+  let foregroundStarted = false;
   try {
+    if (IS_ANDROID) {
+      await invoke("plugin:batch_picker|startBatchService");
+      foregroundStarted = true;
+    }
     setStatus("Removing backgrounds…");
     const summary = await invoke("remove_background_batch", {
       inputPaths: indices.map((i) => entries[i].path),
@@ -2302,6 +2307,11 @@ async function runBatch(indices) {
   } finally {
     unlisten();
     unlistenRest();
+    if (foregroundStarted) {
+      try { await invoke("plugin:batch_picker|stopBatchService"); } catch (err) {
+        console.warn("Could not stop Android batch service:", err);
+      }
+    }
     batchCancelBtn.hidden = true;
     for (const i of indices) {
       if (entries[i].status === "pending") showEntryCancelled(entries[i], notRunText);
