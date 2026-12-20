@@ -39,7 +39,7 @@ unbagrnd-core = { path = "../core" }
 # Image decode/resize/encode (used directly by the background/refine editors).
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff", "gif"] }
 
-tokio = { version = "1", features = ["rt", "fs", "io-util"] }
+tokio = { version = "1", features = ["rt", "fs", "io-util", "time"] }
 
 # Encoding before/after previews as data URLs for the frontend, so the
 # webview never needs filesystem or asset-protocol access.
