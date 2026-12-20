@@ -1,4 +1,4 @@
-name: Android debug APK
+name: Android Release APK
 
 on:
   push:
@@ -33,15 +33,15 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
       - name: Install frontend dependencies
         run: npm ci
-      - name: Build Android debug APK
+      - name: Build Android release APK
         env:
           NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
-        run: npm run tauri android build -- --apk --debug --target aarch64 --ci
+        run: npm run tauri android build -- --apk --target aarch64 --ci
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: unbagrnd-android-debug-apk
-          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          name: unbagrnd-android-release-apk
+          path: src-tauri/gen/android/app/build/outputs/apk/release/**/*.apk
           if-no-files-found: error
           retention-days: 14
