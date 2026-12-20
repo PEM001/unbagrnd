@@ -82,7 +82,10 @@ class BatchPickerPlugin(private val activity: Activity) : Plugin(activity) {
           if (mime.startsWith("image/")) {
             val documentId = cursor.getString(idCol)
             val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
-            files.put(uri.toString())
+            files.put(org.json.JSONObject().apply {
+              put("uri", uri.toString())
+              put("name", cursor.getString(nameCol) ?: "image")
+            })
           }
         }
       }
