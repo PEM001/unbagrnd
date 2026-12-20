@@ -10,6 +10,6 @@
     "dialog:default",
     "dialog:allow-open",
     "dialog:allow-save",
-    "batch_picker:default"
+    "batch-picker:default"
   ]
 }
