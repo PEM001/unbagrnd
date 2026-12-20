@@ -16,6 +16,32 @@ import org.json.JSONArray
 @TauriPlugin
 class BatchPickerPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
+  fun startBatchService(invoke: Invoke) {
+    try {
+      val intent = Intent(activity, BatchForegroundService::class.java)
+        .setAction(BatchForegroundService.ACTION_START)
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+        activity.startForegroundService(intent)
+      } else {
+        activity.startService(intent)
+      }
+      invoke.resolve(JSObject())
+    } catch (e: Exception) {
+      invoke.reject(e.message ?: "could not start foreground batch service")
+    }
+  }
+
+  @Command
+  fun stopBatchService(invoke: Invoke) {
+    try {
+      activity.stopService(Intent(activity, BatchForegroundService::class.java))
+      invoke.resolve(JSObject())
+    } catch (e: Exception) {
+      invoke.reject(e.message ?: "could not stop foreground batch service")
+    }
+  }
+
+  @Command
   fun pickFolder(invoke: Invoke) {
     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
       addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
