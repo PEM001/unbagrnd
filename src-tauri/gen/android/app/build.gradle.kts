@@ -30,7 +30,8 @@ android {
     namespace = "com.unbagrnd.app"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.unbagrnd.app"
+        // Separate install identity; keep namespace aligned with generated Tauri Kotlin sources.
+        applicationId = "com.unbagrnd.batch"
         minSdk = 24
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
@@ -60,8 +61,12 @@ android {
         }
         getByName("release") {
             isMinifyEnabled = true
-            if (hasReleaseSigning) {
-                signingConfig = signingConfigs.getByName("release")
+            // Use the private release keystore when configured; otherwise sign
+            // the installable sideload build with the local debug key in CI.
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
             proguardFiles(
                 *fileTree(".") { include("**/*.pro") }

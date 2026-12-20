@@ -1969,9 +1969,21 @@ batchPickFilesBtn.addEventListener("click", async () => {
 });
 
 batchPickFolderBtn.addEventListener("click", async () => {
-  const picked = await open({ multiple: false, directory: true });
-  if (picked) {
-    await processBatch([picked]);
+  try {
+    if (IS_ANDROID) {
+      const picked = await invoke("plugin:batch-picker|pickFolder");
+      const files = picked?.files ?? [];
+      if (files.length === 0) {
+        setStatus("No supported images were found in that folder.");
+        return;
+      }
+      await processBatch(files.map((file) => file.uri), files.map((file) => file.name));
+      return;
+    }
+    const picked = await open({ multiple: false, directory: true });
+    if (picked) await processBatch([picked]);
+  } catch (err) {
+    setStatus(`Failed: could not read the selected folder: ${err}`);
   }
 });
 
@@ -2108,6 +2120,8 @@ function readBatchOptions() {
         }
       : null,
     nameTemplate: batchNameTemplateInput.value.trim() || null,
+    batchSize: Math.max(1, Math.min(100, Number($("batch-cycle-size").value) || 2)),
+    restSeconds: Math.max(0, Math.min(3600, Number($("batch-rest-seconds").value) || 0)),
   };
 }
 
@@ -2252,6 +2266,10 @@ function resetEntryForRetry(entry) {
 async function runBatch(indices) {
   const { entries, options, outputDir: runOutputDir } = batch;
 
+  const unlistenRest = await listen("batch-rest", (event) => {
+    const { completed, total, secondsRemaining } = event.payload;
+    setStatus(`Resting after ${completed} / ${total} images — ${secondsRemaining}s remaining. You can stop the batch at any time.`);
+  });
   const unlisten = await listen("batch-progress", (event) => {
     const { index, status, outputPath, afterDataUrl, message } = event.payload;
     const entry = entries[index];
@@ -2267,10 +2285,16 @@ async function runBatch(indices) {
   let notRunText = "Not processed";
   batchCancelBtn.disabled = false;
   batchCancelBtn.hidden = false;
+  let foregroundStarted = false;
   try {
+    if (IS_ANDROID) {
+      await invoke("plugin:batch-picker|startBatchService");
+      foregroundStarted = true;
+    }
     setStatus("Removing backgrounds…");
     const summary = await invoke("remove_background_batch", {
       inputPaths: indices.map((i) => entries[i].path),
+      inputNames: indices.map((i) => entries[i].name),
       positions: indices,
       total: entries.length,
       reservedOutputs: entries.filter((e) => e.status === "done").map((e) => e.outputPath),
@@ -2283,6 +2307,12 @@ async function runBatch(indices) {
     setStatus(summary.cancelled ? "Batch cancelled." : "Batch complete.");
   } finally {
     unlisten();
+    unlistenRest();
+    if (foregroundStarted) {
+      try { await invoke("plugin:batch-picker|stopBatchService"); } catch (err) {
+        console.warn("Could not stop Android batch service:", err);
+      }
+    }
     batchCancelBtn.hidden = true;
     for (const i of indices) {
       if (entries[i].status === "pending") showEntryCancelled(entries[i], notRunText);
@@ -2290,7 +2320,7 @@ async function runBatch(indices) {
   }
 }
 
-async function processBatch(paths) {
+async function processBatch(paths, displayNames = null) {
   if (busy) return;
   setBusy(true);
   let completed = false;
@@ -2308,8 +2338,8 @@ async function processBatch(paths) {
   try {
     setStatus("Preparing…");
     const expandedPaths = await invoke("expand_batch_paths", { paths });
-    const entries = expandedPaths.map((path) => {
-      const name = path.split(/[/\\]/).pop() ?? path;
+    const entries = expandedPaths.map((path, index) => {
+      const name = displayNames?.[index] ?? path.split(/[/\\]/).pop() ?? path;
       const row = renderBatchRow(name);
       showBeforeThumb(row.thumbEl, path);
       return { path, name, row, status: "pending", outputPath: null, message: null };
@@ -2346,6 +2376,12 @@ function toastBatchOutcome() {
     onAction: () => revealSavedFile(lastBatchOutputDir),
   });
 }
+
+// A rest-cycle event is emitted by Rust between groups of images.
+const unlistenBatchRest = listen("batch-rest", (event) => {
+  const { completed, total, secondsRemaining } = event.payload;
+  setStatus(`Resting after ${completed} / ${total} images — ${secondsRemaining}s remaining. You can stop the batch at any time.`);
+});
 
 batchCancelBtn.addEventListener("click", async () => {
   batchCancelBtn.disabled = true;

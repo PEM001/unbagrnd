@@ -769,6 +769,10 @@ pub struct BatchOptions {
     /// batch. Empty/`None` means `{name}-nobg` (or `{name}-bg` when a
     /// background or shadow is applied).
     pub name_template: Option<String>,
+    /// Number of images processed before taking a rest. Defaults to 2.
+    pub batch_size: Option<usize>,
+    /// Rest duration between cycles, in seconds. Defaults to 10.
+    pub rest_seconds: Option<u64>,
 }
 
 #[derive(Clone, Serialize)]
@@ -804,6 +808,7 @@ pub fn cancel_batch(state: tauri::State<BatchCancelState>) {
 pub async fn remove_background_batch(
     app: AppHandle,
     input_paths: Vec<String>,
+    input_names: Option<Vec<String>>,
     positions: Option<Vec<usize>>,
     total: Option<usize>,
     reserved_outputs: Option<Vec<String>>,
@@ -834,6 +839,13 @@ pub async fn remove_background_batch(
     let format = resolve_export_format(&app, export_format.as_deref())?;
     let model_path = models::ensure_model(&app, spec).await?;
     let input_paths = expand_paths(&input_paths)?;
+    let input_names = match input_names {
+        Some(names) if names.len() == input_paths.len() => names,
+        Some(_) => return Err("input_names must have one entry per input path".to_string()),
+        None => input_paths.iter().map(|path| {
+            Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.clone())
+        }).collect(),
+    };
     let positions = match positions {
         Some(positions) if positions.len() == input_paths.len() => positions,
         Some(_) => return Err("positions must have one entry per input path".to_string()),
@@ -841,6 +853,9 @@ pub async fn remove_background_batch(
     };
     let total = total.unwrap_or(input_paths.len());
     let index_width = total.to_string().len();
+    let cycle_size = options.batch_size.unwrap_or(2).clamp(1, 100);
+    let rest_seconds = options.rest_seconds.unwrap_or(10).min(3600);
+    let input_count = input_paths.len();
 
     let cancel = app.state::<BatchCancelState>();
     cancel.0.store(false, Ordering::SeqCst);
@@ -853,19 +868,20 @@ pub async fn remove_background_batch(
     let mut processed = 0;
     let mut cancelled = false;
 
-    for (raw_input_path, position) in input_paths.into_iter().zip(positions) {
+    for ((raw_input_path, input_name), position) in input_paths.into_iter().zip(input_names).zip(positions) {
         if cancel.0.load(Ordering::SeqCst) {
             cancelled = true;
             break;
         }
 
         let input_path = PathBuf::from(&raw_input_path);
-        let file_name = input_path
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| raw_input_path.clone());
+        let file_name = input_name.clone();
 
-        let planned = source_stem(&input_path).and_then(|stem| {
+        let input_stem = Path::new(&input_name)
+            .file_stem()
+            .map(|name| name.to_string_lossy().to_string())
+            .ok_or_else(|| format!("invalid input file name: {input_name}"));
+        let planned = input_stem.and_then(|stem| {
             let out_stem = render_name_template(&template, &stem, position + 1, index_width);
             output_path_for_stem(&app, &input_path, output_dir.as_deref(), &out_stem, &format)
                 .map(|path| unique_output_path(path, &mut taken))
@@ -930,6 +946,29 @@ pub async fn remove_background_batch(
                 result: file_result,
             },
         );
+
+        // Rest only between complete cycles, never after the final image.
+        // Poll cancellation while resting so the in-app Stop button remains responsive.
+        if rest_seconds > 0 && processed < input_count && processed % cycle_size == 0 {
+            let mut remaining = rest_seconds;
+            while remaining > 0 {
+                if cancel.0.load(Ordering::SeqCst) {
+                    cancelled = true;
+                    break;
+                }
+                let _ = app.emit("batch-rest", serde_json::json!({
+                    "completed": processed,
+                    "total": total,
+                    "secondsRemaining": remaining
+                }));
+                let wait = remaining.min(1);
+                tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+                remaining -= wait;
+            }
+            if cancelled {
+                break;
+            }
+        }
     }
 
     Ok(BatchSummary { processed, cancelled })

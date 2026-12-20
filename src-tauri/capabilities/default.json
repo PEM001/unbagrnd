@@ -9,6 +9,9 @@
     "opener:allow-reveal-item-in-dir",
     "dialog:default",
     "dialog:allow-open",
-    "dialog:allow-save"
+    "dialog:allow-save",
+    "allow-pick-folder",
+    "allow-start-batch-service",
+    "allow-stop-batch-service"
   ]
 }

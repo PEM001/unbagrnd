@@ -1,5 +1,7 @@
 #[cfg(target_os = "android")]
 mod android_gallery;
+#[cfg(target_os = "android")]
+mod android_batch_picker;
 mod background;
 mod clipboard;
 mod commands;
@@ -23,7 +25,9 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init());
     #[cfg(target_os = "android")]
     {
-        builder = builder.plugin(android_gallery::init());
+        builder = builder
+            .plugin(android_gallery::init())
+            .plugin(android_batch_picker::init());
     }
     builder
         .manage(InferenceState::new())
