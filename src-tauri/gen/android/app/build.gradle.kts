@@ -30,6 +30,7 @@ android {
     namespace = "com.unbagrnd.app"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
+        // Separate install identity; keep namespace aligned with generated Tauri Kotlin sources.
         applicationId = "com.unbagrnd.batch"
         minSdk = 24
         targetSdk = 36
