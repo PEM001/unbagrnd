@@ -4,11 +4,11 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.database.Cursor
-import android.provider.OpenableColumns
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import androidx.activity.result.ActivityResult
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import org.json.JSONArray
@@ -25,15 +25,8 @@ class BatchPickerPlugin(private val activity: Activity) : Plugin(activity) {
     startActivityForResult(intent, invoke, "onFolderPicked")
   }
 
-  @Command
-  fun onFolderPicked(result: android.app.Activity, invoke: Invoke) {
-    // This overload is intentionally unused; Tauri dispatches the annotated
-    // ActivityCallback below for the result.
-    invoke.reject("unexpected folder-picker callback")
-  }
-
-  @app.tauri.annotation.ActivityCallback
-  fun onFolderPicked(result: app.tauri.plugin.ActivityResult, invoke: Invoke) {
+  @ActivityCallback
+  fun onFolderPicked(invoke: Invoke, result: ActivityResult) {
     val data = result.data
     val treeUri: Uri? = data?.data
     if (result.resultCode != Activity.RESULT_OK || treeUri == null) {
