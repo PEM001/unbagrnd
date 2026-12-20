@@ -153,6 +153,16 @@
                 <code>{name}</code> is the original file name and <code>{index}</code>
                 its position in the batch. Leave empty for the default.
               </p>
+              <div class="swatch-group">
+                <span class="swatch-group-label">Processing cycle</span>
+                <label>Images per cycle
+                  <input id="batch-cycle-size" type="number" min="1" max="100" value="2" inputmode="numeric" />
+                </label>
+                <label>Rest between cycles (seconds)
+                  <input id="batch-rest-seconds" type="number" min="0" max="3600" value="10" inputmode="numeric" />
+                </label>
+                <p class="bg-editor-hint">The batch pauses after each group. Set rest to 0 to disable pauses.</p>
+              </div>
             </div>
           </details>
 
