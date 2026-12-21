@@ -56,12 +56,14 @@ class BatchForegroundService : Service() {
       )
     }
 
-    val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    val notificationBuilder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       Notification.Builder(this, CHANNEL_ID)
     } else {
       @Suppress("DEPRECATION")
       Notification.Builder(this)
-    }.setSmallIcon(android.R.drawable.stat_sys_upload)
+    }
+    val notification = notificationBuilder
+      .setSmallIcon(android.R.drawable.stat_sys_upload)
       .setContentTitle("unbagrnd")
       .setContentText("Processing images in the background")
       .setCategory(Notification.CATEGORY_PROGRESS)
@@ -84,7 +86,7 @@ class BatchForegroundService : Service() {
     }
   }
 
-  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
 
   override fun onDestroy() {
     wakeLock?.let { if (it.isHeld) it.release() }
