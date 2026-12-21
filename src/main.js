@@ -2268,6 +2268,8 @@ async function runBatch(indices) {
   batchCancelBtn.disabled = false;
   batchCancelBtn.hidden = false;
   try {
+    // Keep Android's process and CPU alive while Rust processes the batch.
+    if (IS_ANDROID) await invoke("start_batch_keepalive");
     setStatus("Removing backgrounds…");
     const summary = await invoke("remove_background_batch", {
       inputPaths: indices.map((i) => entries[i].path),
@@ -2283,6 +2285,9 @@ async function runBatch(indices) {
     setStatus(summary.cancelled ? "Batch cancelled." : "Batch complete.");
   } finally {
     unlisten();
+    if (IS_ANDROID) {
+      try { await invoke("stop_batch_keepalive"); } catch (err) { console.error("Could not stop batch foreground service:", err); }
+    }
     batchCancelBtn.hidden = true;
     for (const i of indices) {
       if (entries[i].status === "pending") showEntryCancelled(entries[i], notRunText);
