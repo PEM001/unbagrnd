@@ -1,5 +1,7 @@
 #[cfg(target_os = "android")]
 mod android_gallery;
+#[cfg(target_os = "android")]
+mod android_background;
 mod background;
 mod clipboard;
 mod commands;
@@ -24,6 +26,7 @@ pub fn run() {
     #[cfg(target_os = "android")]
     {
         builder = builder.plugin(android_gallery::init());
+        builder = builder.plugin(android_background::init());
     }
     builder
         .manage(InferenceState::new())
@@ -41,6 +44,8 @@ pub fn run() {
             commands::clear_all_models,
             commands::remove_background_single,
             commands::remove_background_batch,
+            commands::start_batch_keepalive,
+            commands::stop_batch_keepalive,
             commands::expand_batch_paths,
             commands::preview_image,
             commands::preview_background,
