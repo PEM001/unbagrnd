@@ -60,8 +60,14 @@ android {
         }
         getByName("release") {
             isMinifyEnabled = true
-            if (hasReleaseSigning) {
-                signingConfig = signingConfigs.getByName("release")
+            // CI/dev builds must still produce an installable APK.
+            // Prefer the private release key when configured; otherwise sign
+            // with Android's standard debug key. Users may need to uninstall
+            // an existing copy signed with a different key before installing.
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
             proguardFiles(
                 *fileTree(".") { include("**/*.pro") }
