@@ -109,7 +109,8 @@ pub fn remove_background(
         }
     };
 
-    let mask_full = image::imageops::resize(&mask_native, orig_w, orig_h, FilterType::Lanczos3);
+    let mask_filter = if spec.use_bilinear_resize { FilterType::Triangle } else { FilterType::Lanczos3 };
+    let mask_full = image::imageops::resize(&mask_native, orig_w, orig_h, mask_filter);
 
     let original_rgba = original.to_rgba8();
     let mut out: RgbaImage = ImageBuffer::new(orig_w, orig_h);
@@ -142,7 +143,8 @@ fn run_inference(
     original: &image::DynamicImage,
 ) -> Result<ImageBuffer<Luma<u8>, Vec<u8>>, String> {
     let size = spec.input_size;
-    let resized = original.resize_exact(size, size, FilterType::Lanczos3);
+    let input_filter = if spec.use_bilinear_resize { FilterType::Triangle } else { FilterType::Lanczos3 };
+    let resized = original.resize_exact(size, size, input_filter);
     let rgb = resized.to_rgb8();
 
     // Matches rembg's `BaseSession.normalize` exactly: every channel is
@@ -155,13 +157,14 @@ fn run_inference(
         .map(|c| c as f32)
         .fold(1e-6_f32, f32::max);
 
+    let input_divisor = if spec.divide_by_image_max { max_val } else { 255.0 };
     let mut input = Array4::<f32>::zeros((1, 3, size as usize, size as usize));
     for (x, y, pixel) in rgb.enumerate_pixels() {
         let [r, g, b] = pixel.0;
         let (x, y) = (x as usize, y as usize);
-        input[[0, 0, y, x]] = (r as f32 / max_val - spec.mean[0]) / spec.std[0];
-        input[[0, 1, y, x]] = (g as f32 / max_val - spec.mean[1]) / spec.std[1];
-        input[[0, 2, y, x]] = (b as f32 / max_val - spec.mean[2]) / spec.std[2];
+        input[[0, 0, y, x]] = (r as f32 / input_divisor - spec.mean[0]) / spec.std[0];
+        input[[0, 1, y, x]] = (g as f32 / input_divisor - spec.mean[1]) / spec.std[1];
+        input[[0, 2, y, x]] = (b as f32 / input_divisor - spec.mean[2]) / spec.std[2];
     }
 
     let input_tensor =
