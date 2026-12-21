@@ -787,6 +787,31 @@ pub fn cancel_batch(state: tauri::State<BatchCancelState>) {
     state.0.store(true, Ordering::SeqCst);
 }
 
+/// Starts/stops the Android foreground service around a batch run.
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub fn start_batch_keepalive(app: AppHandle) -> Result<(), String> {
+    crate::android_background::start(&app)
+}
+
+#[cfg(not(target_os = "android"))]
+#[tauri::command]
+pub fn start_batch_keepalive(_app: AppHandle) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub fn stop_batch_keepalive(app: AppHandle) -> Result<(), String> {
+    crate::android_background::stop(&app)
+}
+
+#[cfg(not(target_os = "android"))]
+#[tauri::command]
+pub fn stop_batch_keepalive(_app: AppHandle) -> Result<(), String> {
+    Ok(())
+}
+
 /// Removes the background from every image in `input_paths`, one at a
 /// time, emitting a `batch-progress` event after each file completes (or
 /// fails) so the UI can render a progress bar without blocking on the
