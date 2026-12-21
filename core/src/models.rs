@@ -209,7 +209,9 @@ pub const MODELS: &[ModelSpec] = &[
         apply_sigmoid: false,
         output_mode: OutputMode::Alpha,
     },
-];\n\npub const DEFAULT_MODEL_KEY: &str = "silueta";
+];
+
+pub const DEFAULT_MODEL_KEY: &str = "silueta";
 
 pub fn find_model(key: &str) -> Option<&'static ModelSpec> {
     MODELS.iter().find(|m| m.key == key)
