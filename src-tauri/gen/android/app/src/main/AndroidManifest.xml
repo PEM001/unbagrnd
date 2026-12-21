@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Only needed on Android 9 (API 28) and below: MediaStore.insert()
          without a RELATIVE_PATH/IS_PENDING (the pre-scoped-storage API)
          needs this to write into Pictures/. Android 10+ (API 29+, where the
@@ -31,6 +35,15 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".BatchForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProcessing|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Continue on-device image background removal while a batch is running." />
+        </service>
 
         <provider
           android:name="androidx.core.content.FileProvider"
