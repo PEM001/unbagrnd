@@ -13,10 +13,6 @@ val tauriProperties = Properties().apply {
     }
 }
 
-// Release-signing key, generated locally and never committed (see
-// gen/android/.gitignore) - required for a release APK to be installable at
-// all. Falls back to unsigned if the file is missing, e.g. in CI, until a
-// keystore is provisioned there via secrets.
 val keystoreProperties = Properties().apply {
     val propFile = rootProject.file("keystore.properties")
     if (propFile.exists()) {
@@ -27,10 +23,12 @@ val hasReleaseSigning = keystoreProperties.containsKey("storeFile")
 
 android {
     compileSdk = 36
+    // Keep the Kotlin/R namespace stable; applicationId below isolates this
+    // test APK from the original app so both can be installed side by side.
     namespace = "com.unbagrnd.app"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.unbagrnd.app"
+        applicationId = "com.unbagrnd.backgroundtest"
         minSdk = 24
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
@@ -52,7 +50,8 @@ android {
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false
-            packaging {                jniLibs.keepDebugSymbols.add("*/arm64-v8a/*.so")
+            packaging {
+                jniLibs.keepDebugSymbols.add("*/arm64-v8a/*.so")
                 jniLibs.keepDebugSymbols.add("*/armeabi-v7a/*.so")
                 jniLibs.keepDebugSymbols.add("*/x86/*.so")
                 jniLibs.keepDebugSymbols.add("*/x86_64/*.so")
@@ -60,10 +59,8 @@ android {
         }
         getByName("release") {
             isMinifyEnabled = true
-            // CI/dev builds must still produce an installable APK.
-            // Prefer the private release key when configured; otherwise sign
-            // with Android's standard debug key. Users may need to uninstall
-            // an existing copy signed with a different key before installing.
+            // Prefer the private release key when configured; otherwise use
+            // Android's standard debug key so CI still produces an installable APK.
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
