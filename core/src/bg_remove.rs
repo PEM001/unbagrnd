@@ -147,10 +147,9 @@ fn run_inference(
     let resized = original.resize_exact(size, size, input_filter);
     let rgb = resized.to_rgb8();
 
-    // Matches rembg's `BaseSession.normalize` exactly: every channel is
-    // divided by the single brightest pixel value in the resized image
-    // (not a fixed 255), then centered per-channel around this model's
-    // mean/std. This is the input distribution each model was trained on.
+    // rembg-derived models divide by the brightest byte in this image;
+    // BEN2's official ONNX runner instead uses ToTensor(), i.e. byte / 255.
+    // The model-specific flag keeps both input distributions correct.
     let max_val = rgb
         .pixels()
         .flat_map(|p| p.0)
