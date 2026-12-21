@@ -75,6 +75,11 @@ pub struct ModelSpec {
     sha256: &'static str,
     /// The model's expected square input resolution.
     pub input_size: u32,
+    /// BEN2's reference ONNX runner scales RGB bytes by 1/255 directly;
+    /// rembg-derived models instead divide by the image's own maximum byte.
+    pub divide_by_image_max: bool,
+    /// BEN2's reference pipeline uses bilinear resize for input and output masks.
+    pub use_bilinear_resize: bool,
     /// Per-channel (R, G, B) normalization mean.
     pub mean: [f32; 3],
     /// Per-channel (R, G, B) normalization std-dev.
@@ -101,6 +106,8 @@ pub const MODELS: &[ModelSpec] = &[
         size_bytes: 44_173_029,
         sha256: "75da6c8d2f8096ec743d071951be73b4a8bc7b3e51d9a6625d63644f90ffeedb",
         input_size: 320,
+        divide_by_image_max: true,
+        use_bilinear_resize: false,
         mean: [0.485, 0.456, 0.406],
         std: [0.229, 0.224, 0.225],
         apply_sigmoid: false,
@@ -115,6 +122,8 @@ pub const MODELS: &[ModelSpec] = &[
         size_bytes: 175_997_641,
         sha256: "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491",
         input_size: 320,
+        divide_by_image_max: true,
+        use_bilinear_resize: false,
         mean: [0.485, 0.456, 0.406],
         std: [0.229, 0.224, 0.225],
         apply_sigmoid: false,
@@ -129,6 +138,8 @@ pub const MODELS: &[ModelSpec] = &[
         size_bytes: 224_005_088,
         sha256: "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333",
         input_size: 1024,
+        divide_by_image_max: true,
+        use_bilinear_resize: false,
         mean: [0.485, 0.456, 0.406],
         std: [0.229, 0.224, 0.225],
         apply_sigmoid: true,
@@ -143,6 +154,8 @@ pub const MODELS: &[ModelSpec] = &[
         size_bytes: 175_997_641,
         sha256: "01eb6a29a5c4d8edb30b56adad9bb3a2a0535338e480724a213e0acfd2d1c73c",
         input_size: 320,
+        divide_by_image_max: true,
+        use_bilinear_resize: false,
         mean: [0.485, 0.456, 0.406],
         std: [0.229, 0.224, 0.225],
         apply_sigmoid: false,
@@ -157,6 +170,8 @@ pub const MODELS: &[ModelSpec] = &[
         size_bytes: 176_194_565,
         sha256: "6d2cbc27bfbdc989e1fd325656d65902ecc6a3ccbe94b2d3655ec114efcb128e",
         input_size: 768,
+        divide_by_image_max: true,
+        use_bilinear_resize: false,
         mean: [0.485, 0.456, 0.406],
         std: [0.229, 0.224, 0.225],
         apply_sigmoid: false,
@@ -171,14 +186,30 @@ pub const MODELS: &[ModelSpec] = &[
         size_bytes: 176_069_933,
         sha256: "f15622d853e8260172812b657053460e20806f04b9e05147d49af7bed31a6e99",
         input_size: 1024,
+        divide_by_image_max: true,
+        use_bilinear_resize: false,
         mean: [0.485, 0.456, 0.406],
         std: [1.0, 1.0, 1.0],
         apply_sigmoid: false,
         output_mode: OutputMode::Alpha,
     },
-];
-
-pub const DEFAULT_MODEL_KEY: &str = "silueta";
+    ModelSpec {
+        key: "ben2-base",
+        display_name: "BEN2 Base",
+        description: "High-quality general foreground matting; optional 223 MB download",
+        file_name: "BEN2_Base.onnx",
+        url: "https://huggingface.co/PramaLLC/BEN2/resolve/main/BEN2_Base.onnx",
+        size_bytes: 222_932_053,
+        sha256: "22cea62108ff53b7ccc20f7a008bf30494228d84b1687f29ecbe76936a998101",
+        input_size: 1024,
+        divide_by_image_max: false,
+        use_bilinear_resize: true,
+        mean: [0.0, 0.0, 0.0],
+        std: [1.0, 1.0, 1.0],
+        apply_sigmoid: false,
+        output_mode: OutputMode::Alpha,
+    },
+];\n\npub const DEFAULT_MODEL_KEY: &str = "silueta";
 
 pub fn find_model(key: &str) -> Option<&'static ModelSpec> {
     MODELS.iter().find(|m| m.key == key)
