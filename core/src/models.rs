@@ -90,12 +90,11 @@ pub struct ModelSpec {
     pub output_mode: OutputMode,
 }
 
-/// All models are re-hosted ONNX release assets of `developersharif/bgremover-app`
-/// (free to redistribute) - the underlying weights are the same ones used by
-/// the popular `rembg` Python tool (U2-Net, IS-Net, BiRefNet, Silueta), each
-/// MIT/Apache-licensed and free for personal and commercial use. Exact input
-/// size and normalization for each model come from `rembg`'s own session
-/// implementations, not guessed.
+/// The rembg-derived models use ONNX release assets of
+/// `developersharif/bgremover-app`; BEN2 Base is downloaded from its
+/// official PramaLLC Hugging Face repository (model card declares MIT).
+/// Input size, scaling and resize behavior are recorded per model so the
+/// inference path can match each model's reference implementation.
 pub const MODELS: &[ModelSpec] = &[
     ModelSpec {
         key: "silueta",
