@@ -45,6 +45,13 @@ jobs:
       - name: Build Android APK
         run: npm run tauri android build -- --apk --target aarch64 --ci
 
+      - name: Verify APK signature
+        run: |
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' | head -n 1)
+          test -n "$APK"
+          echo "Checking $APK"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner" verify --verbose --print-certs "$APK"
+
       - uses: actions/upload-artifact@v4
         with:
           name: unbagrnd-background-only-android-apk
