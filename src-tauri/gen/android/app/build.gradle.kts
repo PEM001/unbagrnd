@@ -59,13 +59,13 @@ android {
         }
         getByName("release") {
             isMinifyEnabled = true
-            // Release APKs must always use the same private signing key.
-            // Never fall back to the ephemeral runner's debug key: that makes
-            // each CI build impossible to install as an in-place update.
+            // Build the Release variant, but use the runner's default debug
+            // key for signing. No persistent keystore or GitHub secrets needed;
+            // the signing certificate may differ between CI runs.
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
-                null
+                signingConfigs.getByName("debug")
             }
             proguardFiles(
                 *fileTree(".") { include("**/*.pro") }
