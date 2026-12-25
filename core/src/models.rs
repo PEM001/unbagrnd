@@ -56,10 +56,11 @@ pub enum OutputMode {
     Alpha,
     /// A multi-class segmentation (background / upper cloth / lower cloth /
     /// full-body cloth): take the argmax per pixel and treat anything that
-    /// isn't the background class as foreground. Used by U2-Net's cloth
-    /// segmentation model, which classifies garment regions rather than
-    /// predicting a single soft matte.
+    /// isn't the background class as foreground.
     ClothSegAnyForeground,
+    /// BEN3 returns three sigmoid-activated alpha hypotheses plus ranking
+    /// logits. Select the highest-ranked mask without min-max normalization.
+    RankedAlpha,
 }
 
 /// Static description of one selectable background-removal model.
@@ -90,9 +91,8 @@ pub struct ModelSpec {
     pub output_mode: OutputMode,
 }
 
-/// The rembg-derived models use ONNX release assets of
-/// `developersharif/bgremover-app`; BEN2 Base is downloaded from its
-/// official PramaLLC Hugging Face repository (model card declares MIT).
+/// BEN2 Base and BEN3 are downloaded from their official PramaLLC Hugging
+/// Face repositories (both model cards declare MIT).
 /// Input size, scaling and resize behavior are recorded per model so the
 /// inference path can match each model's reference implementation.
 pub const MODELS: &[ModelSpec] = &[
@@ -111,6 +111,26 @@ pub const MODELS: &[ModelSpec] = &[
         std: [1.0, 1.0, 1.0],
         apply_sigmoid: false,
         output_mode: OutputMode::Alpha,
+    },
+    ModelSpec {
+        key: "ben3",
+        display_name: "BEN3",
+        description: "Multi-hypothesis DINOv3 foreground model; optional ~432 MB download",
+        file_name: "ben3.onnx",
+        url: "https://huggingface.co/PramaLLC/BEN3/resolve/main/ben3.onnx",
+        // Hugging Face reports the model as 432 MB; use this lower-bound
+        // threshold because its UI rounds the exact Xet object byte count.
+        size_bytes: 432_000_000,
+        sha256: "a8aee342cb7742e95cf1a3251201608e0978701c6ddc39598ca1b6fce7ccd4f3",
+        input_size: 1024,
+        // The ONNX graph itself performs ImageNet normalization and sigmoid.
+        // Its input is RGB float32 in [0, 1], and outputs are ranked masks.
+        divide_by_image_max: false,
+        use_bilinear_resize: false,
+        mean: [0.0, 0.0, 0.0],
+        std: [1.0, 1.0, 1.0],
+        apply_sigmoid: false,
+        output_mode: OutputMode::RankedAlpha,
     },
 ];
 
@@ -145,7 +165,7 @@ pub fn model_file_path(models_dir: &Path, spec: &ModelSpec) -> PathBuf {
 pub fn is_downloaded(models_dir: &Path, spec: &ModelSpec) -> bool {
     model_file_path(models_dir, spec)
         .metadata()
-        .map(|m| m.is_file() && m.len() == spec.size_bytes)
+        .map(|m| m.is_file() && m.len() >= spec.size_bytes)
         .unwrap_or(false)
 }
 
