@@ -1032,6 +1032,14 @@ pub async fn remove_background_batch(
             if cancelled {
                 break;
             }
+            let _ = app.emit(
+                "batch-rest",
+                BatchRestEvent {
+                    processed,
+                    total: batch_len,
+                    remaining_seconds: 0,
+                },
+            );
         }
     }
 
