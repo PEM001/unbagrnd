@@ -7,6 +7,12 @@ on:
       - android-background-ben2
   workflow_dispatch:
 
+# Multiple file updates can create several intermediate commits in quick
+# succession. Only build the newest branch state.
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-android:
     runs-on: ubuntu-24.04
@@ -22,6 +28,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      # Persist Gradle dependency caches between builds to reduce Maven
+      # Central traffic and avoid transient HTTP 429 failures.
+      - uses: gradle/actions/setup-gradle@v4
 
       - uses: android-actions/setup-android@v3
         with:
@@ -63,7 +73,22 @@ jobs:
           EOF
 
       - name: Build Android APK (Release)
-        run: npm run tauri android build -- --apk --target aarch64 --ci
+        shell: bash
+        run: |
+          # Retry only transient Maven Central rate limiting. Real compiler
+          # errors fail immediately instead of wasting time on blind retries.
+          for attempt in 1 2 3; do
+            if npm run tauri android build -- --apk --target aarch64 --ci 2>&1 | tee /tmp/android-build.log; then
+              exit 0
+            else
+              status=${PIPESTATUS[0]}
+            fi
+            if ! grep -q "Received status code 429" /tmp/android-build.log || [ "$attempt" -eq 3 ]; then
+              exit "$status"
+            fi
+            echo "Maven Central rate-limited this build; retrying in $((attempt * 30)) seconds..."
+            sleep $((attempt * 30))
+          done
 
       - name: Verify APK signature
         run: |
