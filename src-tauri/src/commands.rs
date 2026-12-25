@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use base64::Engine;
 use image::imageops::FilterType;
@@ -177,6 +178,14 @@ pub struct BatchProgressEvent {
     pub result: BatchFileResult,
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchRestEvent {
+    pub processed: usize,
+    pub total: usize,
+    pub remaining_seconds: u64,
+}
+
 /// Resolves a model key from the frontend (which may omit it, meaning "use
 /// the user's default") into a concrete, known model spec.
 fn resolve_model(app: &AppHandle, model_key: Option<&str>) -> Result<&'static ModelSpec, String> {
@@ -201,6 +210,21 @@ fn resolve_export_format(app: &AppHandle, export_format: Option<&str>) -> Result
         ));
     }
     Ok(format)
+}
+
+/// Resolves the selected CPU mode to a thread count supported by this process.
+fn resolve_cpu_threads(app: &AppHandle) -> Result<usize, String> {
+    let settings = settings::load_settings(app)?;
+    let available = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .max(1);
+    Ok(match settings.cpu_thread_mode.as_str() {
+        "4" => 4.min(available),
+        "6" => 6.min(available),
+        "all" => available,
+        _ => 4.min(available),
+    })
 }
 
 #[tauri::command]
@@ -267,6 +291,7 @@ pub async fn remove_background_single(
     let spec = resolve_model(&app, model_key.as_deref())?;
     let format = resolve_export_format(&app, export_format.as_deref())?;
     let model_path = models::ensure_model(&app, spec).await?;
+    let cpu_threads = resolve_cpu_threads(&app)?;
     let input_path_buf = PathBuf::from(&input_path);
     let output_path = output_path_for(&app, &input_path_buf, output_dir.as_deref(), "-nobg", &format)?;
 
@@ -276,7 +301,13 @@ pub async fn remove_background_single(
 
         let inference = app.state::<InferenceState>();
         let after =
-            bg_remove::remove_background(inference.inner(), spec, &model_path, &original)?;
+            bg_remove::remove_background_with_threads(
+                inference.inner(),
+                spec,
+                &model_path,
+                &original,
+                cpu_threads,
+            )?;
         write_output(&after, &output_path, &format)?;
         publish_to_gallery(&app, &output_path, &format);
 
@@ -858,6 +889,11 @@ pub async fn remove_background_batch(
     let spec = resolve_model(&app, model_key.as_deref())?;
     let format = resolve_export_format(&app, export_format.as_deref())?;
     let model_path = models::ensure_model(&app, spec).await?;
+    let processing_settings = settings::load_settings(&app)?;
+    let cpu_threads = resolve_cpu_threads(&app)?;
+    let rest_enabled = processing_settings.batch_rest_enabled;
+    let rest_every = processing_settings.batch_rest_every.max(1);
+    let rest_seconds = processing_settings.batch_rest_seconds.max(1);
     let input_paths = expand_paths(&input_paths)?;
     let positions = match positions {
         Some(positions) if positions.len() == input_paths.len() => positions,
@@ -865,6 +901,7 @@ pub async fn remove_background_batch(
         None => (0..input_paths.len()).collect(),
     };
     let total = total.unwrap_or(input_paths.len());
+    let batch_len = input_paths.len();
     let index_width = total.to_string().len();
 
     let cancel = app.state::<BatchCancelState>();
@@ -909,11 +946,12 @@ pub async fn remove_background_batch(
                     move || -> Result<(PathBuf, String), String> {
                         let original = open_image(&app, &raw_input_path)?;
                         let inference = app.state::<InferenceState>();
-                        let mut result = bg_remove::remove_background(
+                        let mut result = bg_remove::remove_background_with_threads(
                             inference.inner(),
                             spec,
                             &model_path,
                             &original,
+                            cpu_threads,
                         )?;
                         if compositing {
                             result = render_edit(
@@ -955,6 +993,28 @@ pub async fn remove_background_batch(
                 result: file_result,
             },
         );
+
+        // Cool down only between files; inference already in progress is never interrupted.
+        if rest_enabled && processed % rest_every == 0 && processed < batch_len {
+            for remaining_seconds in (1..=rest_seconds).rev() {
+                if cancel.0.load(Ordering::SeqCst) {
+                    cancelled = true;
+                    break;
+                }
+                let _ = app.emit(
+                    "batch-rest",
+                    BatchRestEvent {
+                        processed,
+                        total: batch_len,
+                        remaining_seconds,
+                    },
+                );
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            if cancelled {
+                break;
+            }
+        }
     }
 
     Ok(BatchSummary { processed, cancelled })
