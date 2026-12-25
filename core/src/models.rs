@@ -79,8 +79,11 @@ pub struct ModelSpec {
     /// BEN2's reference ONNX runner scales RGB bytes by 1/255 directly;
     /// rembg-derived models instead divide by the image's own maximum byte.
     pub divide_by_image_max: bool,
-    /// BEN2's reference pipeline uses bilinear resize for input and output masks.
+    /// Whether the output alpha mask should be resized with bilinear filtering.
     pub use_bilinear_resize: bool,
+    /// BEN3's reference preprocessing uses Lanczos4; Lanczos3 is the closest
+    /// filter available in the shared image crate.
+    pub use_lanczos_input: bool,
     /// Per-channel (R, G, B) normalization mean.
     pub mean: [f32; 3],
     /// Per-channel (R, G, B) normalization std-dev.
@@ -107,6 +110,7 @@ pub const MODELS: &[ModelSpec] = &[
         input_size: 1024,
         divide_by_image_max: false,
         use_bilinear_resize: true,
+        use_lanczos_input: false,
         mean: [0.0, 0.0, 0.0],
         std: [1.0, 1.0, 1.0],
         apply_sigmoid: false,
@@ -126,7 +130,8 @@ pub const MODELS: &[ModelSpec] = &[
         // The ONNX graph itself performs ImageNet normalization and sigmoid.
         // Its input is RGB float32 in [0, 1], and outputs are ranked masks.
         divide_by_image_max: false,
-        use_bilinear_resize: false,
+        use_bilinear_resize: true,
+        use_lanczos_input: true,
         mean: [0.0, 0.0, 0.0],
         std: [1.0, 1.0, 1.0],
         apply_sigmoid: false,
