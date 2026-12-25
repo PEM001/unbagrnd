@@ -37,7 +37,7 @@ android {
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
                 storePassword = keystoreProperties.getProperty("storePassword")
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
@@ -59,12 +59,13 @@ android {
         }
         getByName("release") {
             isMinifyEnabled = true
-            // Prefer the private release key when configured; otherwise use
-            // Android's standard debug key so CI still produces an installable APK.
+            // Release APKs must always use the same private signing key.
+            // Never fall back to the ephemeral runner's debug key: that makes
+            // each CI build impossible to install as an in-place update.
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
             proguardFiles(
                 *fileTree(".") { include("**/*.pro") }
