@@ -2299,7 +2299,11 @@ async function runBatch(indices) {
 
   const unlistenRest = await listen("batch-rest", (event) => {
     const { processed, remainingSeconds } = event.payload;
-    setStatus(`Cooling down after ${processed} images — resuming in ${remainingSeconds}s. You can cancel the batch.`);
+    if (remainingSeconds === 0) {
+      setStatus("Cooldown complete — resuming batch processing…");
+    } else {
+      setStatus(`Cooling down after ${processed} images — resuming in ${remainingSeconds}s. You can cancel the batch.`);
+    }
   });
 
   let notRunText = "Not processed";
