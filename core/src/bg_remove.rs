@@ -45,11 +45,28 @@ fn ensure_ort_environment() {
     });
 }
 
-fn build_session(model_path: &Path) -> Result<Session, String> {
+fn build_session(model_path: &Path, spec: &ModelSpec) -> Result<Session, String> {
     ensure_ort_environment();
-    let threads = std::thread::available_parallelism()
+    // BEN2's exported graph contains the standard Erf-based GELU pattern.
+    // ORT's extended GELU fusion can rewrite it to com.microsoft.Gelu,
+    // whose CPU kernel only accepts float32. BEN2 carries float16 tensors
+    // internally, so keep this model at Level1 to prevent that unsafe
+    // contrib-op fusion. Other models retain the existing Level3 optimizer.
+    let optimization_level = if spec.key == "ben2-base" {
+        GraphOptimizationLevel::Level1
+    } else {
+        GraphOptimizationLevel::Level3
+    };
+
+    // Limit BEN2's CPU parallelism on memory-constrained Android devices.
+    let available_threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(4);
+    let threads = if spec.key == "ben2-base" {
+        available_threads.min(4).max(1)
+    } else {
+        available_threads
+    };
 
     // The CPU arena allocator and the memory-pattern planner both reserve
     // large contiguous blocks up front and never hand them back. For the
@@ -64,7 +81,7 @@ fn build_session(model_path: &Path) -> Result<Session, String> {
         .map_err(|e| format!("failed to configure the inference session: {e}"))?
         .with_memory_pattern(false)
         .map_err(|e| format!("failed to configure the inference session: {e}"))?
-        .with_optimization_level(GraphOptimizationLevel::Level3)
+        .with_optimization_level(optimization_level)
         .map_err(|e| format!("failed to configure the inference session: {e}"))?
         .with_intra_threads(threads)
         .map_err(|e| format!("failed to configure the inference session: {e}"))?
@@ -92,7 +109,7 @@ pub fn remove_background(
             .lock()
             .map_err(|_| "inference session lock was poisoned".to_string())?;
         if !sessions.contains_key(spec.key) {
-            sessions.insert(spec.key.to_string(), build_session(model_path)?);
+            sessions.insert(spec.key.to_string(), build_session(model_path, spec)?);
         }
         let session = sessions
             .get_mut(spec.key)
