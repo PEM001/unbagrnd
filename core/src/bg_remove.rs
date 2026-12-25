@@ -108,6 +108,9 @@ pub fn remove_background_with_threads(
             .map_err(|_| "inference session lock was poisoned".to_string())?;
         let session_key = format!("{}:{threads}", spec.key);
         if !sessions.contains_key(&session_key) {
+            // Keep only one live session: changing thread count must not
+            // retain a second copy of BEN2's large weights in memory.
+            sessions.clear();
             sessions.insert(session_key.clone(), build_session(model_path, threads)?);
         }
         let session = sessions
