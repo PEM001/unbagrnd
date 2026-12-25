@@ -191,15 +191,15 @@ fn run_inference(
         .run(ort::inputs![input_tensor])
         .map_err(|e| format!("inference failed: {e}"))?;
 
-    // BEN2 returns FP16. Convert its output to FP32 for the shared
-    // post-processing code; extracting it directly as f32 fails.
-    let mask: ndarray::ArrayD<f32> = outputs[0]
-        .try_extract_array::<half::f16>()
-        .map_err(|e| format!("failed to read BEN2 float16 model output: {e}"))?
-        .mapv(|value| value.to_f32());
-
     match spec.output_mode {
         OutputMode::Alpha => {
+            // BEN2 returns FP16. Convert its output to FP32 for shared
+            // post-processing; extracting it directly as f32 fails.
+            let mask: ndarray::ArrayD<f32> = outputs[0]
+                .try_extract_array::<half::f16>()
+                .map_err(|e| format!("failed to read BEN2 float16 model output: {e}"))?
+                .mapv(|value| value.to_f32());
+
             let values: Vec<f32> = if spec.apply_sigmoid {
                 mask.iter().map(|&v| 1.0 / (1.0 + (-v).exp())).collect()
             } else {
@@ -209,15 +209,10 @@ fn run_inference(
             let mut min = f32::INFINITY;
             let mut max = f32::NEG_INFINITY;
             for &v in &values {
-                if v < min {
-                    min = v;
-                }
-                if v > max {
-                    max = v;
-                }
+                if v < min { min = v; }
+                if v > max { max = v; }
             }
             let range = (max - min).max(1e-6);
-
             let mask_bytes: Vec<u8> = values
                 .iter()
                 .map(|&v| (((v - min) / range) * 255.0).round().clamp(0.0, 255.0) as u8)
@@ -227,9 +222,11 @@ fn run_inference(
                 .ok_or_else(|| "unexpected model output size".to_string())
         }
         OutputMode::ClothSegAnyForeground => {
-            // Output shape is (1, num_classes, H, W): a per-pixel class
-            // score (background / upper / lower / full-body garment).
-            // Anything the model doesn't classify as background is kept.
+            let mask: ndarray::ArrayD<f32> = outputs[0]
+                .try_extract_array::<f32>()
+                .map_err(|e| format!("failed to read segmentation model output: {e}"))?
+                .to_owned()
+                .into_dyn();
             let arr = mask
                 .into_dimensionality::<ndarray::Ix4>()
                 .map_err(|e| format!("unexpected model output shape: {e}"))?;
@@ -240,11 +237,11 @@ fn run_inference(
                 for x in 0..w {
                     let mut best_class = 0usize;
                     let mut best_val = f32::NEG_INFINITY;
-                    for c in 0..num_classes {
-                        let v = arr[[0, c, y, x]];
-                        if v > best_val {
-                            best_val = v;
-                            best_class = c;
+                    for class_idx in 0..num_classes {
+                        let value = arr[[0, class_idx, y, x]];
+                        if value > best_val {
+                            best_val = value;
+                            best_class = class_idx;
                         }
                     }
                     mask_bytes[y * w + x] = if best_class != 0 { 255 } else { 0 };
@@ -253,6 +250,43 @@ fn run_inference(
 
             ImageBuffer::from_raw(w as u32, h as u32, mask_bytes)
                 .ok_or_else(|| "unexpected model output size".to_string())
+        }
+        OutputMode::RankedAlpha => {
+            // Official BEN3 ONNX output contract:
+            // masks [1, 3, 1024, 1024] (sigmoid already applied),
+            // scores [1, 3] (highest score selects the best hypothesis).
+            let masks = outputs[0]
+                .try_extract_array::<f32>()
+                .map_err(|e| format!("failed to read BEN3 masks: {e}"))?
+                .to_owned()
+                .into_dimensionality::<ndarray::Ix4>()
+                .map_err(|e| format!("unexpected BEN3 mask shape: {e}"))?;
+            let scores = outputs[1]
+                .try_extract_array::<f32>()
+                .map_err(|e| format!("failed to read BEN3 ranking scores: {e}"))?
+                .to_owned()
+                .into_dimensionality::<ndarray::Ix2>()
+                .map_err(|e| format!("unexpected BEN3 score shape: {e}"))?;
+
+            let (_, hypotheses, height, width) = masks.dim();
+            if scores.dim() != (1, hypotheses) || hypotheses == 0 {
+                return Err(format!(
+                    "unexpected BEN3 output dimensions: masks={:?}, scores={:?}",
+                    masks.dim(), scores.dim()
+                ));
+            }
+            let best = (0..hypotheses)
+                .max_by(|&a, &b| scores[[0, a]].total_cmp(&scores[[0, b]]))
+                .ok_or_else(|| "BEN3 did not return any mask hypotheses".to_string())?;
+
+            let mask_bytes: Vec<u8> = masks
+                .index_axis(ndarray::Axis(1), best)
+                .iter()
+                .map(|&value| (value.clamp(0.0, 1.0) * 255.0).round() as u8)
+                .collect();
+
+            ImageBuffer::from_raw(width as u32, height as u32, mask_bytes)
+                .ok_or_else(|| "unexpected BEN3 mask dimensions".to_string())
         }
     }
 }
