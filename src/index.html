@@ -453,6 +453,36 @@
           </section>
 
           <section class="settings-section">
+            <h3>Processing</h3>
+            <div class="settings-row">
+              <label for="cpu-thread-mode">CPU threads</label>
+              <select id="cpu-thread-mode">
+                <option value="4">4 threads — lower load</option>
+                <option value="6">6 threads — balanced</option>
+                <option value="all">All available threads — maximum speed</option>
+              </select>
+            </div>
+            <p class="settings-hint">
+              More threads may improve speed, but can increase heat and battery use.
+            </p>
+            <div class="settings-row">
+              <label for="batch-rest-enabled">Automatic batch cooldown</label>
+              <input id="batch-rest-enabled" type="checkbox" />
+            </div>
+            <div class="settings-row">
+              <label for="batch-rest-every">Pause after this many images</label>
+              <input id="batch-rest-every" type="number" min="1" max="1000" value="10" />
+            </div>
+            <div class="settings-row">
+              <label for="batch-rest-seconds">Pause duration (seconds)</label>
+              <input id="batch-rest-seconds" type="number" min="1" max="3600" value="30" />
+            </div>
+            <p class="settings-hint">
+              Cooldowns apply only to batch processing and can be cancelled. Defaults: every 10 images for 30 seconds; disabled until enabled.
+            </p>
+          </section>
+
+          <section class="settings-section">
             <h3>Models</h3>
             <ul id="settings-model-list" class="settings-model-list"></ul>
             <button id="clear-all-models-btn" class="btn btn-link" type="button">Clear all cached models</button>
