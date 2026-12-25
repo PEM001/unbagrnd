@@ -45,28 +45,18 @@ fn ensure_ort_environment() {
     });
 }
 
-fn build_session(model_path: &Path, spec: &ModelSpec) -> Result<Session, String> {
+fn build_session(model_path: &Path) -> Result<Session, String> {
     ensure_ort_environment();
-    // BEN2's exported graph contains the standard Erf-based GELU pattern.
-    // ORT's extended GELU fusion can rewrite it to com.microsoft.Gelu,
-    // whose CPU kernel only accepts float32. BEN2 carries float16 tensors
-    // internally, so keep this model at Level1 to prevent that unsafe
-    // contrib-op fusion. Other models retain the existing Level3 optimizer.
-    let optimization_level = if spec.key == "ben2-base" {
-        GraphOptimizationLevel::Level1
-    } else {
-        GraphOptimizationLevel::Level3
-    };
+    // BEN2's FP16 graph must avoid ORT's extended GELU fusion into
+    // com.microsoft.Gelu, whose CPU kernel only accepts float32.
+    let optimization_level = GraphOptimizationLevel::Level1;
 
-    // Limit BEN2's CPU parallelism on memory-constrained Android devices.
-    let available_threads = std::thread::available_parallelism()
+    // Keep CPU parallelism bounded on memory-constrained Android devices.
+    let threads = std::thread::available_parallelism()
         .map(|n| n.get())
-        .unwrap_or(4);
-    let threads = if spec.key == "ben2-base" {
-        available_threads.min(4).max(1)
-    } else {
-        available_threads
-    };
+        .unwrap_or(4)
+        .min(4)
+        .max(1);
 
     // The CPU arena allocator and the memory-pattern planner both reserve
     // large contiguous blocks up front and never hand them back. For the
@@ -109,7 +99,7 @@ pub fn remove_background(
             .lock()
             .map_err(|_| "inference session lock was poisoned".to_string())?;
         if !sessions.contains_key(spec.key) {
-            sessions.insert(spec.key.to_string(), build_session(model_path, spec)?);
+            sessions.insert(spec.key.to_string(), build_session(model_path)?);
         }
         let session = sessions
             .get_mut(spec.key)
@@ -189,22 +179,12 @@ fn run_inference(
         .run(ort::inputs![input_tensor])
         .map_err(|e| format!("inference failed: {e}"))?;
 
-    // BEN2 exports its output tensor as float16. The earlier Android APK
-    // incorrectly attempted to extract it as float32, causing
-    // `Cannot extract Tensor<f32> from Tensor<f16>`. Convert the BEN2 tensor
-    // element-by-element to f32 before shared post-processing. Other catalog
-    // models continue using their existing float32 extraction path unchanged.
-    let mask: ndarray::ArrayD<f32> = if spec.key == "ben2-base" {
-        outputs[0]
-            .try_extract_array::<half::f16>()
-            .map_err(|e| format!("failed to read BEN2 float16 model output: {e}"))?
-            .mapv(|value| value.to_f32())
-    } else {
-        outputs[0]
-            .try_extract_array::<f32>()
-            .map_err(|e| format!("failed to read model output: {e}"))?
-            .to_owned()
-    };
+    // BEN2 returns FP16. Convert its output to FP32 for the shared
+    // post-processing code; extracting it directly as f32 fails.
+    let mask: ndarray::ArrayD<f32> = outputs[0]
+        .try_extract_array::<half::f16>()
+        .map_err(|e| format!("failed to read BEN2 float16 model output: {e}"))?
+        .mapv(|value| value.to_f32());
 
     match spec.output_mode {
         OutputMode::Alpha => {
