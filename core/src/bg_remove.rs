@@ -162,7 +162,13 @@ fn run_inference(
     original: &image::DynamicImage,
 ) -> Result<ImageBuffer<Luma<u8>, Vec<u8>>, String> {
     let size = spec.input_size;
-    let input_filter = if spec.use_bilinear_resize { FilterType::Triangle } else { FilterType::Lanczos3 };
+    let input_filter = if spec.use_lanczos_input {
+        FilterType::Lanczos3
+    } else if spec.use_bilinear_resize {
+        FilterType::Triangle
+    } else {
+        FilterType::Lanczos3
+    };
     let resized = original.resize_exact(size, size, input_filter);
     let rgb = resized.to_rgb8();
 
