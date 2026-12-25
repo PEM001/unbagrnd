@@ -45,18 +45,14 @@ fn ensure_ort_environment() {
     });
 }
 
-fn build_session(model_path: &Path) -> Result<Session, String> {
+fn build_session(model_path: &Path, threads: usize) -> Result<Session, String> {
     ensure_ort_environment();
     // BEN2's FP16 graph must avoid ORT's extended GELU fusion into
     // com.microsoft.Gelu, whose CPU kernel only accepts float32.
     let optimization_level = GraphOptimizationLevel::Level1;
 
-    // Keep CPU parallelism bounded on memory-constrained Android devices.
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4)
-        .min(4)
-        .max(1);
+    // Thread count is selected by the user in app settings.
+    let threads = threads.max(1);
 
     // The CPU arena allocator and the memory-pattern planner both reserve
     // large contiguous blocks up front and never hand them back. For the
@@ -88,6 +84,18 @@ pub fn remove_background(
     model_path: &Path,
     original: &image::DynamicImage,
 ) -> Result<RgbaImage, String> {
+    remove_background_with_threads(state, spec, model_path, original, 4)
+}
+
+/// Like the default inference entry point, but uses the requested CPU thread
+/// count. Sessions are cached separately per thread setting.
+pub fn remove_background_with_threads(
+    state: &InferenceState,
+    spec: &ModelSpec,
+    model_path: &Path,
+    original: &image::DynamicImage,
+    threads: usize,
+) -> Result<RgbaImage, String> {
     let (orig_w, orig_h) = (original.width(), original.height());
     if orig_w == 0 || orig_h == 0 {
         return Err("image has zero width or height".to_string());
@@ -98,11 +106,12 @@ pub fn remove_background(
             .0
             .lock()
             .map_err(|_| "inference session lock was poisoned".to_string())?;
-        if !sessions.contains_key(spec.key) {
-            sessions.insert(spec.key.to_string(), build_session(model_path)?);
+        let session_key = format!("{}:{threads}", spec.key);
+        if !sessions.contains_key(&session_key) {
+            sessions.insert(session_key.clone(), build_session(model_path, threads)?);
         }
         let session = sessions
-            .get_mut(spec.key)
+            .get_mut(&session_key)
             .expect("session was just inserted");
         match run_inference(session, spec, original) {
             Ok(mask) => mask,
@@ -110,7 +119,7 @@ pub fn remove_background(
                 // Drop the session so whatever memory it was holding is
                 // released and the next image starts from a clean slate
                 // instead of failing the same way again.
-                sessions.remove(spec.key);
+                sessions.remove(&session_key);
                 return Err(friendly_inference_error(e));
             }
         }
