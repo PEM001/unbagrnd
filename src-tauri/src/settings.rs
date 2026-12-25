@@ -22,10 +22,34 @@ pub struct Settings {
     /// output is saved in (see [`crate::commands::write_output`]).
     #[serde(default = "default_export_format")]
     pub export_format: String,
+    /// CPU parallelism: "4", "6", or "all".
+    #[serde(default = "default_cpu_thread_mode")]
+    pub cpu_thread_mode: String,
+    /// Enable automatic cooldowns during batch processing.
+    #[serde(default)]
+    pub batch_rest_enabled: bool,
+    /// Number of attempted images between cooldowns.
+    #[serde(default = "default_batch_rest_every")]
+    pub batch_rest_every: usize,
+    /// Cooldown duration in seconds.
+    #[serde(default = "default_batch_rest_seconds")]
+    pub batch_rest_seconds: u64,
 }
 
 fn default_export_format() -> String {
     "png".to_string()
+}
+
+fn default_cpu_thread_mode() -> String {
+    "4".to_string()
+}
+
+fn default_batch_rest_every() -> usize {
+    10
+}
+
+fn default_batch_rest_seconds() -> u64 {
+    30
 }
 
 impl Default for Settings {
@@ -34,6 +58,10 @@ impl Default for Settings {
             selected_model: DEFAULT_MODEL_KEY.to_string(),
             theme: "system".to_string(),
             export_format: default_export_format(),
+            cpu_thread_mode: default_cpu_thread_mode(),
+            batch_rest_enabled: false,
+            batch_rest_every: default_batch_rest_every(),
+            batch_rest_seconds: default_batch_rest_seconds(),
         }
     }
 }
@@ -65,6 +93,11 @@ pub fn load_settings(app: &AppHandle) -> Result<Settings, String> {
     if !EXPORT_FORMATS.contains(&settings.export_format.as_str()) {
         settings.export_format = default_export_format();
     }
+    if !["4", "6", "all"].contains(&settings.cpu_thread_mode.as_str()) {
+        settings.cpu_thread_mode = default_cpu_thread_mode();
+    }
+    settings.batch_rest_every = settings.batch_rest_every.clamp(1, 1000);
+    settings.batch_rest_seconds = settings.batch_rest_seconds.clamp(1, 3600);
     Ok(settings)
 }
 
@@ -113,6 +146,32 @@ pub async fn set_export_format(app: &AppHandle, export_format: &str) -> Result<S
     }
     let mut settings = load_settings(app)?;
     settings.export_format = export_format.to_string();
+    save(app, &settings).await?;
+    Ok(settings)
+}
+
+/// Updates CPU parallelism and batch cooldown preferences.
+pub async fn set_processing_settings(
+    app: &AppHandle,
+    cpu_thread_mode: &str,
+    batch_rest_enabled: bool,
+    batch_rest_every: usize,
+    batch_rest_seconds: u64,
+) -> Result<Settings, String> {
+    if !["4", "6", "all"].contains(&cpu_thread_mode) {
+        return Err("CPU thread mode must be 4, 6, or all".to_string());
+    }
+    if !(1..=1000).contains(&batch_rest_every) {
+        return Err("batch rest interval must be between 1 and 1000 images".to_string());
+    }
+    if !(1..=3600).contains(&batch_rest_seconds) {
+        return Err("batch rest duration must be between 1 and 3600 seconds".to_string());
+    }
+    let mut settings = load_settings(app)?;
+    settings.cpu_thread_mode = cpu_thread_mode.to_string();
+    settings.batch_rest_enabled = batch_rest_enabled;
+    settings.batch_rest_every = batch_rest_every;
+    settings.batch_rest_seconds = batch_rest_seconds;
     save(app, &settings).await?;
     Ok(settings)
 }
