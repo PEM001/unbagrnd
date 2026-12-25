@@ -361,6 +361,27 @@ body {
   padding: 6px 26px 6px 9px;
 }
 
+.settings-row input[type="number"] {
+  width: 104px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+}
+
+.settings-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.settings-row select {
+  max-width: 62%;
+}
+
 .settings-hint {
   margin: 8px 0 0;
   font-size: 12.5px;
