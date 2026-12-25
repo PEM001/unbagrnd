@@ -189,9 +189,20 @@ fn run_inference(
         .run(ort::inputs![input_tensor])
         .map_err(|e| format!("inference failed: {e}"))?;
 
-    let mask = outputs[0]
-        .try_extract_array::<f32>()
-        .map_err(|e| format!("failed to read model output: {e}"))?;
+    // BEN2 exports its output tensor as float16, while the other catalog
+    // models return float32. Convert BEN2's output to f32 before the shared
+    // post-processing path; keep existing model behavior unchanged.
+    let mask: ndarray::ArrayD<f32> = if spec.key == "ben2-base" {
+        outputs[0]
+            .try_extract_array::<half::f16>()
+            .map_err(|e| format!("failed to read BEN2 float16 model output: {e}"))?
+            .mapv(|value| value.to_f32())
+    } else {
+        outputs[0]
+            .try_extract_array::<f32>()
+            .map_err(|e| format!("failed to read model output: {e}"))?
+            .to_owned()
+    };
 
     match spec.output_mode {
         OutputMode::Alpha => {
