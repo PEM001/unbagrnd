@@ -50,6 +50,10 @@ const settingsOverlay = $("settings-overlay");
 const settingsCloseBtn = $("settings-close-btn");
 const themeSelect = $("theme-select");
 const exportFormatSelect = $("export-format-select");
+const cpuThreadModeSelect = $("cpu-thread-mode");
+const batchRestEnabledInput = $("batch-rest-enabled");
+const batchRestEveryInput = $("batch-rest-every");
+const batchRestSecondsInput = $("batch-rest-seconds");
 const settingsModelList = $("settings-model-list");
 const clearAllModelsBtn = $("clear-all-models-btn");
 
@@ -666,6 +670,35 @@ exportFormatSelect.addEventListener("change", async () => {
     setStatus(`Failed: ${err}`);
   }
 });
+
+function syncBatchRestControls() {
+  const disabled = !batchRestEnabledInput.checked;
+  batchRestEveryInput.disabled = disabled;
+  batchRestSecondsInput.disabled = disabled;
+}
+
+async function saveProcessingSettings() {
+  const batchRestEvery = Math.min(1000, Math.max(1, Number.parseInt(batchRestEveryInput.value, 10) || 10));
+  const batchRestSeconds = Math.min(3600, Math.max(1, Number.parseInt(batchRestSecondsInput.value, 10) || 30));
+  batchRestEveryInput.value = String(batchRestEvery);
+  batchRestSecondsInput.value = String(batchRestSeconds);
+  try {
+    await invoke("set_processing_settings", {
+      cpuThreadMode: cpuThreadModeSelect.value,
+      batchRestEnabled: batchRestEnabledInput.checked,
+      batchRestEvery,
+      batchRestSeconds,
+    });
+    syncBatchRestControls();
+  } catch (err) {
+    setStatus(`Failed to save processing settings: ${err}`);
+  }
+}
+
+cpuThreadModeSelect.addEventListener("change", saveProcessingSettings);
+batchRestEnabledInput.addEventListener("change", saveProcessingSettings);
+batchRestEveryInput.addEventListener("change", saveProcessingSettings);
+batchRestSecondsInput.addEventListener("change", saveProcessingSettings);
 
 // ---------------------------------------------------------------------
 // Tabs
@@ -2264,6 +2297,11 @@ async function runBatch(indices) {
     refreshBatchProgress();
   });
 
+  const unlistenRest = await listen("batch-rest", (event) => {
+    const { processed, remainingSeconds } = event.payload;
+    setStatus(`Cooling down after ${processed} images — resuming in ${remainingSeconds}s. You can cancel the batch.`);
+  });
+
   let notRunText = "Not processed";
   batchCancelBtn.disabled = false;
   batchCancelBtn.hidden = false;
@@ -2285,6 +2323,7 @@ async function runBatch(indices) {
     setStatus(summary.cancelled ? "Batch cancelled." : "Batch complete.");
   } finally {
     unlisten();
+    unlistenRest();
     if (IS_ANDROID) {
       try { await invoke("stop_batch_keepalive"); } catch (err) { console.error("Could not stop batch foreground service:", err); }
     }
@@ -2526,6 +2565,11 @@ async function init() {
     themeSelect.value = settings.theme;
     exportFormat = settings.exportFormat;
     exportFormatSelect.value = settings.exportFormat;
+    cpuThreadModeSelect.value = settings.cpuThreadMode ?? "4";
+    batchRestEnabledInput.checked = settings.batchRestEnabled ?? false;
+    batchRestEveryInput.value = String(settings.batchRestEvery ?? 10);
+    batchRestSecondsInput.value = String(settings.batchRestSeconds ?? 30);
+    syncBatchRestControls();
     populateModelSelect();
     renderModelBar();
     setStatus("Ready.");
