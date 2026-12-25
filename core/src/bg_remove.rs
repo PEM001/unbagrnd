@@ -189,9 +189,11 @@ fn run_inference(
         .run(ort::inputs![input_tensor])
         .map_err(|e| format!("inference failed: {e}"))?;
 
-    // BEN2 exports its output tensor as float16, while the other catalog
-    // models return float32. Convert BEN2's output to f32 before the shared
-    // post-processing path; keep existing model behavior unchanged.
+    // BEN2 exports its output tensor as float16. The earlier Android APK
+    // incorrectly attempted to extract it as float32, causing
+    // `Cannot extract Tensor<f32> from Tensor<f16>`. Convert the BEN2 tensor
+    // element-by-element to f32 before shared post-processing. Other catalog
+    // models continue using their existing float32 extraction path unchanged.
     let mask: ndarray::ArrayD<f32> = if spec.key == "ben2-base" {
         outputs[0]
             .try_extract_array::<half::f16>()
