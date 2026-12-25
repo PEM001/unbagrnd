@@ -13,7 +13,7 @@ edition = "2021"
 # between rc releases. `download-binaries` and `ndarray` are already on by
 # default for this crate, but are named explicitly here so the intent is
 # obvious to readers of this file.
-ort = { version = "=2.0.0-rc.13", default-features = true, features = ["download-binaries", "ndarray"] }
+ort = { version = "=2.0.0-rc.13", default-features = true, features = ["download-binaries", "ndarray", "half"] }
 ndarray = "0.17"
 half = "2"
 
