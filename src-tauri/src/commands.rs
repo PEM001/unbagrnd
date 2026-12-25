@@ -253,6 +253,24 @@ pub async fn set_export_format(app: AppHandle, format: String) -> Result<Setting
 }
 
 #[tauri::command]
+pub async fn set_processing_settings(
+    app: AppHandle,
+    cpu_thread_mode: String,
+    batch_rest_enabled: bool,
+    batch_rest_every: usize,
+    batch_rest_seconds: u64,
+) -> Result<Settings, String> {
+    settings::set_processing_settings(
+        &app,
+        &cpu_thread_mode,
+        batch_rest_enabled,
+        batch_rest_every,
+        batch_rest_seconds,
+    )
+    .await
+}
+
+#[tauri::command]
 pub async fn clear_all_models(app: AppHandle) -> Result<(), String> {
     for spec in models::MODELS {
         models::clear_model(&app, spec).await?;
