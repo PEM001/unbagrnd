@@ -10,6 +10,7 @@
 //! model-cache directory and a progress callback explicitly, so callers
 //! decide where models live and how (or whether) to surface progress.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -167,11 +168,41 @@ pub fn model_file_path(models_dir: &Path, spec: &ModelSpec) -> PathBuf {
     models_dir.join(spec.file_name)
 }
 
+fn verification_marker_path(model_path: &Path) -> PathBuf {
+    let mut name = model_path.as_os_str().to_os_string();
+    name.push(".verified");
+    PathBuf::from(name)
+}
+
+/// Validate cached model contents by checksum, not a rounded file-size
+/// estimate. A marker makes later model-list refreshes constant-time.
 pub fn is_downloaded(models_dir: &Path, spec: &ModelSpec) -> bool {
-    model_file_path(models_dir, spec)
-        .metadata()
-        .map(|m| m.is_file() && m.len() >= spec.size_bytes)
+    let path = model_file_path(models_dir, spec);
+    let Ok(metadata) = path.metadata() else { return false; };
+    if !metadata.is_file() || metadata.len() == 0 { return false; }
+
+    let marker = verification_marker_path(&path);
+    if std::fs::read_to_string(&marker)
+        .map(|value| value.trim() == spec.sha256)
         .unwrap_or(false)
+    {
+        return true;
+    }
+
+    // One-time migration: older builds didn't create verification markers.
+    let Ok(mut file) = std::fs::File::open(&path) else { return false; };
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 1024 * 1024];
+    loop {
+        match file.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(count) => hasher.update(&buffer[..count]),
+            Err(_) => return false,
+        }
+    }
+    if hex::encode(hasher.finalize()) != spec.sha256 { return false; }
+    let _ = std::fs::write(marker, spec.sha256);
+    true
 }
 
 pub fn list_models(models_dir: &Path) -> Vec<ModelInfo> {
@@ -314,6 +345,10 @@ pub async fn ensure_model(
         .await
         .map_err(|e| format!("could not finalize the model file: {e}"))?;
 
+    tokio::fs::write(verification_marker_path(&final_path), spec.sha256)
+        .await
+        .map_err(|e| format!("model downloaded but verification marker could not be saved: {e}"))?;
+
     Ok(final_path)
 }
 
@@ -324,6 +359,12 @@ pub async fn clear_model(models_dir: &Path, spec: &ModelSpec) -> Result<(), Stri
         tokio::fs::remove_file(&path)
             .await
             .map_err(|e| format!("could not remove cached model: {e}"))?;
+    }
+    let marker = verification_marker_path(&path);
+    if marker.exists() {
+        tokio::fs::remove_file(marker)
+            .await
+            .map_err(|e| format!("could not remove model verification marker: {e}"))?;
     }
     Ok(())
 }
