@@ -18,7 +18,7 @@
 
     <application
         android:icon="@mipmap/ic_launcher"
-        android:label="unbagrnd Background Test"
+        android:label="BEN3"
         android:theme="@style/Theme.unbagrnd"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
         <activity

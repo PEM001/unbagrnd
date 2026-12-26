@@ -211,57 +211,102 @@ pub async fn ensure_model(
 
     let tmp_path = models_dir.join(format!("{}.part", spec.file_name));
 
-    let response = http_client()
-        .get(spec.url)
-        .send()
-        .await
-        .map_err(|e| format!("model download failed: {e}"))?;
-    if !response.status().is_success() {
-        return Err(format!(
-            "model download failed: server returned HTTP {}",
-            response.status()
-        ));
-    }
-    let total_bytes = response.content_length().unwrap_or(spec.size_bytes);
+    // Large model downloads can finish at the transport layer with a truncated
+    // body on mobile networks. Retry the complete transfer and only publish the
+    // file after its official SHA-256 matches. A .part file is never treated as
+    // a completed model.
+    const MAX_ATTEMPTS: u8 = 3;
+    let mut verified = false;
+    let mut last_failure = String::new();
 
-    let mut file = tokio::fs::File::create(&tmp_path)
-        .await
-        .map_err(|e| format!("could not create the model file: {e}"))?;
+    for attempt in 1..=MAX_ATTEMPTS {
+        let _ = tokio::fs::remove_file(&tmp_path).await;
+        on_progress(ModelDownloadProgress {
+            key: spec.key.to_string(),
+            downloaded_bytes: 0,
+            total_bytes: spec.size_bytes,
+        });
 
-    let mut hasher = Sha256::new();
-    let mut downloaded_bytes: u64 = 0;
-    let mut stream = response.bytes_stream();
-    let mut last_emit = std::time::Instant::now();
+        let attempt_result: Result<(String, u64, u64), String> = async {
+            let response = http_client()
+                .get(spec.url)
+                .send()
+                .await
+                .map_err(|e| format!("model download request failed: {e}"))?;
+            if !response.status().is_success() {
+                return Err(format!(
+                    "model download failed: server returned HTTP {}",
+                    response.status()
+                ));
+            }
+            let total_bytes = response.content_length().unwrap_or(spec.size_bytes);
+            let mut file = tokio::fs::File::create(&tmp_path)
+                .await
+                .map_err(|e| format!("could not create the model file: {e}"))?;
 
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|e| format!("model download failed: {e}"))?;
-        hasher.update(&chunk);
-        file.write_all(&chunk)
-            .await
-            .map_err(|e| format!("could not write the model file: {e}"))?;
-        downloaded_bytes += chunk.len() as u64;
+            let mut hasher = Sha256::new();
+            let mut downloaded_bytes: u64 = 0;
+            let mut stream = response.bytes_stream();
+            let mut last_emit = std::time::Instant::now();
 
-        if last_emit.elapsed().as_millis() >= 100 || downloaded_bytes == total_bytes {
-            last_emit = std::time::Instant::now();
-            on_progress(ModelDownloadProgress {
-                key: spec.key.to_string(),
-                downloaded_bytes,
-                total_bytes,
-            });
+            while let Some(chunk) = stream.next().await {
+                let chunk = chunk.map_err(|e| format!("model download stream failed: {e}"))?;
+                hasher.update(&chunk);
+                file.write_all(&chunk)
+                    .await
+                    .map_err(|e| format!("could not write the model file: {e}"))?;
+                downloaded_bytes += chunk.len() as u64;
+
+                if last_emit.elapsed().as_millis() >= 100 {
+                    last_emit = std::time::Instant::now();
+                    on_progress(ModelDownloadProgress {
+                        key: spec.key.to_string(),
+                        downloaded_bytes,
+                        total_bytes,
+                    });
+                }
+            }
+
+            file.flush()
+                .await
+                .map_err(|e| format!("could not flush the model file: {e}"))?;
+            file.sync_all()
+                .await
+                .map_err(|e| format!("could not sync the model file: {e}"))?;
+            drop(file);
+
+            Ok((hex::encode(hasher.finalize()), downloaded_bytes, total_bytes))
+        }
+        .await;
+
+        match attempt_result {
+            Ok((digest, downloaded_bytes, total_bytes)) if digest == spec.sha256 => {
+                on_progress(ModelDownloadProgress {
+                    key: spec.key.to_string(),
+                    downloaded_bytes,
+                    total_bytes,
+                });
+                verified = true;
+                break;
+            }
+            Ok((digest, downloaded_bytes, total_bytes)) => {
+                last_failure = format!(
+                    "checksum verification failed after receiving {downloaded_bytes} bytes                      (expected {}, got {digest})",
+                    spec.sha256
+                );
+            }
+            Err(error) => last_failure = error,
+        }
+
+        let _ = tokio::fs::remove_file(&tmp_path).await;
+        if attempt < MAX_ATTEMPTS {
+            tokio::time::sleep(std::time::Duration::from_secs(attempt as u64)).await;
         }
     }
-    file.flush()
-        .await
-        .map_err(|e| format!("could not write the model file: {e}"))?;
-    drop(file);
 
-    let digest = hex::encode(hasher.finalize());
-    if digest != spec.sha256 {
-        let _ = tokio::fs::remove_file(&tmp_path).await;
+    if !verified {
         return Err(format!(
-            "downloaded model failed checksum verification (expected {}, got {digest}); \
-             the download may have been corrupted or interrupted, please try again",
-            spec.sha256
+            "model download failed after {MAX_ATTEMPTS} attempts: {last_failure}"
         ));
     }
 

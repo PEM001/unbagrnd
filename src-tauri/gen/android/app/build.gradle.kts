@@ -24,11 +24,11 @@ val hasReleaseSigning = keystoreProperties.containsKey("storeFile")
 android {
     compileSdk = 36
     // Keep the Kotlin/R namespace stable; applicationId below isolates this
-    // test APK from the original app so both can be installed side by side.
+    // BEN3 APK from all previous app IDs so it installs side by side.
     namespace = "com.unbagrnd.app"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.unbagrnd.backgroundtest"
+        applicationId = "com.unbagrnd.ben3"
         minSdk = 24
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
