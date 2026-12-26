@@ -26,7 +26,7 @@ serde = { version = "1", features = ["derive"] }
 # backend (no system OpenSSL needed on Linux CI runners).
 reqwest = { version = "0.13", default-features = false, features = ["default-tls", "stream"] }
 futures-util = "0.3"
-tokio = { version = "1", features = ["rt", "fs", "io-util"] }
+tokio = { version = "1", features = ["rt", "fs", "io-util", "time"] }
 
 # Integrity check on the downloaded model file.
 sha2 = "0.11"
